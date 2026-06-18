@@ -1,0 +1,228 @@
+---
+title: "Changing Environment Simulation Report"
+output: pdf_document
+params:
+  date: !r Sys.Date()
+  latex_equation: "Equation placeholder"
+  state_messages: NULL
+  final_unit: NULL
+  initial_conditions: NULL
+  bio_pars: NULL
+  bio_vals: NULL
+  bio_desc: NULL
+  bio_vary: NULL
+  bio_pct: NULL
+  env_pars: NULL
+  env_vals: NULL
+  env_desc: NULL
+  env_vary: NULL
+  env_pct: NULL
+  inp_pars: NULL
+  inp_vals: NULL
+  inp_desc: NULL
+  man_pars: NULL
+  man_vals: NULL
+  man_desc: NULL
+  man_vary: NULL
+  man_pct: NULL
+  num_simulations_ODEs: NULL 
+  int_methods: ""
+  main_plot_path: NULL 
+  other_state_plots_path: NULL 
+  input_plots_path: NULL 
+  df_path: NULL 
+  df_inputs_path: NULL
+---
+
+```{r echo=FALSE, results='asis', warning=FALSE, message=FALSE}
+library(knitr)
+library(kableExtra)
+
+# ---------------- LOAD OBJECTS FROM TEMP FILES ----------------
+p_main           <- readRDS(params$main_plot_path)
+#other_state_plots <- readRDS(params$other_state_plots_path)
+input_plots      <- readRDS(params$input_plots_path)
+df               <- readRDS(params$df_path)
+df_inputs        <- readRDS(params$df_inputs_path)
+
+# ---------------- SYSTEM OF EQUATIONS ----------------
+cat("\n\n\\noindent\\textbf{\\LARGE Mathematical Formulation}\n\n")
+cat(params$latex_equation)
+
+# ---------------- INITIAL CONDITIONS ----------------
+cat("\n\n\\noindent\\textbf{\\LARGE Initial Conditions}\n\n")
+ics <- params$initial_conditions
+
+cat("\\begin{align*}\n")
+for (v in names(ics)) {
+  cat(sprintf("%s(0) &= %.6f\\\\\n", v, ics[[v]]))
+}
+cat("\\end{align*}\n")
+
+# ---------------- VARIABLE CHECK ----------------
+vc <- params$state_messages
+# Ensure that it is text
+if (is.null(vc)) vc <- ""
+if (!is.character(vc)) vc <- as.character(vc)
+
+lines <- strsplit(vc, "\n")[[1]]
+
+cat("\\begin{flushleft}\n")
+for (ln in lines) {
+  ln <- gsub("\n", " ", ln)
+  m <- regmatches(ln, regexec("^(.*?):\\s*(.*)$", ln))[[1]]
+  if (length(m) == 0) next
+
+  var  <- m[2]
+  info <- m[3]
+  
+  cat(sprintf("%s : %s\\\\\n", var, info))
+}
+cat("\\end{flushleft}\n")
+
+# ---------------- UNIT CHECK ----------------
+lines <- strsplit(params$final_unit, "\n")[[1]]
+cat("\\begin{flushleft}\n")
+
+for (ln in lines) {
+  ln <- gsub("\n", " ", ln)
+  
+  # Detect equation and message
+  m <- regmatches(ln, regexec("^(d[^:]+):\\s*(.*)$", ln))[[1]]
+  if (length(m) == 0) next
+  var  <- m[2]
+  info <- m[3]
+  
+  # If the line contains ^, wrap it in math mode
+  if (grepl("\\^", info)) {
+    info <- paste0("$", info, "$")
+  }
+  
+  cat(sprintf("\\textbf{Unit check} %s : %s", var, info), "\n", sep = "")
+}
+cat("\\end{flushleft}\n")
+
+# ---------------- PARAMETER TABLE FUNCTION ----------------
+make_param_table <- function(pars, vals, desc, vary = NULL, pct = NULL,
+                             caption = "", show_vary = TRUE) {
+  if (is.null(pars) || length(pars) == 0) return(invisible(NULL))
+  n <- length(pars)
+
+  vals <- suppressWarnings(as.numeric(vals))
+  desc <- as.character(desc)
+  vary <- as.logical(vary)
+  pct  <- suppressWarnings(as.numeric(pct))
+
+  if (length(vals) != n) vals <- rep(NA_real_, n)
+  if (length(desc) != n) desc <- rep("", n)
+  if (length(vary) != n) vary <- rep(FALSE, n)
+  if (length(pct)  != n) pct  <- rep(0, n)
+
+  safe_pars <- gsub("_", "", pars)
+
+  df <- data.frame(
+    Parameter   = as.character(pars),
+    Value       = round(as.numeric(vals), 10),
+    Description = as.character(desc),
+    stringsAsFactors = FALSE
+  )
+
+  if (show_vary) {
+    df$Vary       <- as.logical(vary)
+    df$Percentage <- as.numeric(pct)
+  }
+
+  print(
+    kable(df, caption = caption, booktabs = TRUE, digits = 7) %>%
+      kable_styling(latex_options = c("striped", "hold_position"), font_size = 9)
+  )
+
+  if (show_vary) {
+    for (i in seq_along(pars)) {
+      if (isTRUE(df$Vary[i]) && !is.na(vals[i])) {
+        val <- vals[i]
+        p_raw <- if (!is.null(pct) && length(pct) >= i) pct[i] else 0.5
+        p <- as.numeric(p_raw)
+        if (is.na(p)) p <- 0.5
+
+        min_val <- val - val * (p / 2)
+        max_val <- val + val * (p / 2)
+
+        seq_vals <- round(seq(min_val, max_val,
+                              length.out = params$num_simulations), 7)
+        cat(sprintf("\\noindent Parameter %s varied sequence: %s\n\n",
+                    safe_pars[i], paste(seq_vals, collapse = ", ")))
+      }
+    }
+  }
+}
+
+# ---------------- PARAMETERS SECTION ----------------
+cat("\\section*{\\LARGE Parameters}\n")
+
+if (any(unlist(params$bio_vary)) ||
+    any(unlist(params$env_vary)) ||
+    any(unlist(params$man_vary))) {
+  cat("The simulation was performed with", params$num_simulations, "repetitions.\n\n")
+}
+
+make_param_table(
+  pars = params$inp_pars,
+  vals = params$inp_vals,
+  desc = params$inp_desc,
+  caption = "Input Parameters",
+  show_vary = FALSE
+)
+
+make_param_table(
+  pars = params$bio_pars,
+  vals = params$bio_vals,
+  desc = params$bio_desc,
+  vary = params$bio_vary,
+  pct  = params$bio_pct,
+  caption = "Model Parameters"
+)
+
+make_param_table(
+  pars = params$env_pars,
+  vals = params$env_vals,
+  desc = params$env_desc,
+  vary = params$env_vary,
+  pct  = params$env_pct,
+  caption = "Environmental Parameters"
+)
+
+make_param_table(
+  pars = params$man_pars,
+  vals = params$man_vals,
+  desc = params$man_desc,
+  vary = params$man_vary,
+  pct  = params$man_pct,
+  caption = "Manual Parameters"
+)
+
+# ---------------- SIMULATION METHOD ----------------
+safe_method <- gsub("\u207B", "-", params$int_methods)
+safe_method <- iconv(safe_method, from = "UTF-8", to = "ASCII//TRANSLIT")
+
+cat("\n\n\\noindent\\textbf{\\LARGE Simulation Method}\n\n")
+cat("The simulation was performed using the", safe_method, "method.\n")
+
+# ---------------- PLOTS SECTION ----------------
+cat("\n\n\\noindent\\textbf{\\LARGE Simulation Plots}\n\n")
+
+# Main plot
+#print(p_main)
+for (plt in p_main) {
+  print(plt)
+  cat("\\newpage\n")
+}
+cat("\\newpage\n")
+
+# Input plots
+for (plt in input_plots) {
+  print(plt)
+  cat("\\newpage\n")
+}
+
+```
