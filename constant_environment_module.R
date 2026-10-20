@@ -79,7 +79,18 @@ steady_state_varparsUI <- function() {
         tags$hr(),
         
         actionButton("run_ss", "▶️ Run simulation"),
-        selectInput("method", "Integration method", choices = methods),
+        #selectInput("method", "Integration method", choices = methods),
+        selectInput(
+          "method",
+          "Integration method",
+          choices = c(
+            "LSODA" = "lsoda",
+            "Runge-Kutta 4" = "rk4",
+            "ODE45" = "ode45",
+            "Euler" = "euler"
+          ),
+          selected = "lsoda"
+        ),
         sliderInput("plot_range_vp_ss", "Time range (hours)", min = 0, max = 24, value = c(0, 24))
       ),
       

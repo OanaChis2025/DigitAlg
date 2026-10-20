@@ -82,7 +82,18 @@ dynamic_simulationUI_ODEs <- function() {
              fileInput("file_excel_ODEs", "Upload Excel file (.xlsx)", accept = c(".xlsx", ".xls")),
              checkboxInput("no_external_file", "No environmental data", value = FALSE),
              actionButton("run_chain_ODEs", "▶️ Run chained simulation"),
-             selectInput("method", "Integration method", choices = methods),
+             #selectInput("method", "Integration method", choices = methods),
+             selectInput(
+               "method",
+               "Integration method",
+               choices = c(
+                 "LSODA" = "lsoda",
+                 "Runge-Kutta 4" = "rk4",
+                 "ODE45" = "ode45",
+                 "Euler" = "euler"
+               ),
+               selected = "lsoda"
+             ),
              sliderInput("plot_range_ODEs", "Time range (days)", min = 0, max = 365, value = c(0, 4))
       ),
       
